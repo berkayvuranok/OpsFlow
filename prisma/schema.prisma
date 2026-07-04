@@ -1,0 +1,189 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Profile {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @unique @map("user_id") @db.Uuid
+  email      String
+  fullName   String?  @map("full_name")
+  avatarUrl  String?  @map("avatar_url")
+  company    String?
+  role       String   @default("developer")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  repositories    Repository[]
+  deployments     Deployment[]
+  chatSessions    ChatSession[]
+  securityScans   SecurityScan[]
+  costEstimates   CostEstimate[]
+  generatedAssets GeneratedAsset[]
+
+  @@map("profiles")
+}
+
+model Repository {
+  id              String   @id @default(uuid()) @db.Uuid
+  profileId       String   @map("profile_id") @db.Uuid
+  githubId        Int?     @map("github_id")
+  name            String
+  fullName        String   @map("full_name")
+  url             String
+  defaultBranch   String   @default("main") @map("default_branch")
+  framework       String?
+  packageManager  String?  @map("package_manager")
+  runtime         String?
+  hasDocker       Boolean  @default(false) @map("has_docker")
+  language        String?
+  analysisData    Json?    @map("analysis_data")
+  lastAnalyzedAt  DateTime? @map("last_analyzed_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  profile         Profile          @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  deployments     Deployment[]
+  securityScans   SecurityScan[]
+  generatedAssets GeneratedAsset[]
+
+  @@unique([profileId, fullName])
+  @@map("repositories")
+}
+
+model GeneratedAsset {
+  id           String   @id @default(uuid()) @db.Uuid
+  profileId    String   @map("profile_id") @db.Uuid
+  repositoryId String?  @map("repository_id") @db.Uuid
+  type         AssetType
+  name         String
+  content      String   @db.Text
+  metadata     Json?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  profile    Profile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  repository Repository? @relation(fields: [repositoryId], references: [id], onDelete: SetNull)
+
+  @@map("generated_assets")
+}
+
+model Deployment {
+  id             String           @id @default(uuid()) @db.Uuid
+  profileId      String           @map("profile_id") @db.Uuid
+  repositoryId   String?          @map("repository_id") @db.Uuid
+  name           String
+  provider       CloudProvider
+  status         DeploymentStatus @default(PENDING)
+  environment    String           @default("production")
+  config         Json?
+  deployedAt     DateTime?        @map("deployed_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  profile    Profile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  repository Repository? @relation(fields: [repositoryId], references: [id], onDelete: SetNull)
+
+  @@map("deployments")
+}
+
+model SecurityScan {
+  id             String   @id @default(uuid()) @db.Uuid
+  profileId      String   @map("profile_id") @db.Uuid
+  repositoryId   String?  @map("repository_id") @db.Uuid
+  score          Int      @default(0)
+  trivyResults   Json?    @map("trivy_results")
+  secretResults  Json?    @map("secret_results")
+  dependencyResults Json? @map("dependency_results")
+  dockerResults  Json?    @map("docker_results")
+  status         ScanStatus @default(PENDING)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  profile    Profile     @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  repository Repository? @relation(fields: [repositoryId], references: [id], onDelete: SetNull)
+
+  @@map("security_scans")
+}
+
+model ChatSession {
+  id        String        @id @default(uuid()) @db.Uuid
+  profileId String        @map("profile_id") @db.Uuid
+  title     String        @default("New Chat")
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  profile  Profile       @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  messages ChatMessage[]
+
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  sessionId String   @map("session_id") @db.Uuid
+  role      String
+  content   String   @db.Text
+  metadata  Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@map("chat_messages")
+}
+
+model CostEstimate {
+  id              String        @id @default(uuid()) @db.Uuid
+  profileId       String        @map("profile_id") @db.Uuid
+  provider        CloudProvider
+  monthlyEstimate Float         @map("monthly_estimate")
+  breakdown       Json
+  recommendations Json?
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@map("cost_estimates")
+}
+
+enum AssetType {
+  DOCKERFILE
+  DOCKER_COMPOSE
+  KUBERNETES
+  HELM
+  TERRAFORM
+  NGINX
+  GITHUB_ACTIONS
+  GITLAB_CI
+  AZURE_PIPELINES
+  JENKINS
+  PROMETHEUS
+  GRAFANA
+  LOKI
+  TEMPO
+  ARCHITECTURE
+}
+
+enum CloudProvider {
+  AWS
+  AZURE
+  GCP
+  DIGITALOCEAN
+}
+
+enum DeploymentStatus {
+  PENDING
+  IN_PROGRESS
+  SUCCESS
+  FAILED
+  ROLLED_BACK
+}
+
+enum ScanStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
